@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Super QR Studio - 全功能移动适配版</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script type="text/javascript" src="https://unpkg.com/qr-code-styling@1.5.0/lib/qr-code-styling.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Noto Sans SC', sans-serif; background-color: #f8fafc; }
+        
+        /* Desktop Scrollbar */
+        .sidebar-scroll::-webkit-scrollbar { width: 6px; }
+        .sidebar-scroll::-webkit-scrollbar-track { background: #f1f1f1; }
+        .sidebar-scroll::-webkit-scrollbar-thumb { background: #d1d5db; border-radius: 3px; }
+        
+        /* Range Slider Styling */
+        input[type="range"] {
+            -webkit-appearance: none; width: 100%; height: 6px; background: #e2e8f0; border-radius: 5px; outline: none;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none; appearance: none; width: 20px; height: 20px; border-radius: 50%; background: #9333ea; cursor: pointer; border: 2px solid white; box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+        }
+
+        /* Mobile layout adjustments */
+        @media (max-width: 768px) {
+            .mobile-sticky-header {
+                position: sticky;
+                top: 0;
+                z-index: 50;
+                background: rgba(255,255,255,0.95);
+                backdrop-filter: blur(5px);
+                box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+            }
+            .sidebar-scroll { overflow: visible; height: auto; }
+            /* Better tap targets for mobile */
+            select, input[type="text"] { font-size: 16px; } 
+        }
+    </style>
+</head>
+<!-- Layout: Desktop is fixed height (h-screen), Mobile is auto height -->
+<body class="md:h-screen flex flex-col md:flex-row overflow-x-hidden md:overflow-hidden">
+
+    <!-- 1. Preview Area (Mobile: Top, Desktop: Right) -->
+    <div class="order-1 md:order-2 flex-1 bg-gray-200 relative flex flex-col items-center justify-center p-4 md:p-8 z-0 mobile-sticky-header border-b border-gray-300 md:border-none min-h-[350px] md:min-h-0">
+        <!-- Pattern Background -->
+        <div class="absolute inset-0 opacity-10 pointer-events-none" style="background-image: radial-gradient(#6b7280 1px, transparent 1px); background-size: 20px 20px;"></div>
+
+        <div class="text-center mb-2 md:mb-6 z-10 flex justify-between w-full md:block px-2">
+            <div>
+                <h2 class="text-lg md:text-2xl font-bold text-gray-700 text-left md:text-center">实时预览</h2>
+                <p class="text-[10px] md:text-xs text-gray-500 text-left md:text-center hidden md:block">所见即所得</p>
+            </div>
+            <!-- Mobile Download Shortcut -->
+            <button onclick="downloadFinal()" class="md:hidden bg-purple-600 text-white font-bold py-1 px-4 rounded-full shadow-lg text-xs flex items-center h-8">
+                <i class="fas fa-download mr-1"></i> 保存
+            </button>
+        </div>
+
+        <!-- The Canvas Container -->
+        <div class="bg-transparent relative z-10 transition-all duration-300 transform scale-90 md:scale-100 origin-center" id="previewContainer">
+            <div id="qr-code-raw" style="display:none;"></div>
+            <canvas id="finalCanvas" width="400" height="400" class="max-w-full h-auto shadow-lg rounded-lg bg-white"></canvas>
+        </div>
+    </div>
+
+    <!-- 2. Settings Sidebar (Mobile: Bottom, Desktop: Left) -->
+    <div class="order-2 md:order-1 w-full md:w-[420px] bg-white border-r border-gray-200 flex flex-col h-auto md:h-full z-10 shadow-xl">
+        <!-- Desktop Header -->
+        <div class="p-4 md:p-5 border-b border-gray-100 bg-gradient-to-r from-purple-50 to-white hidden md:block">
+            <h1 class="text-xl font-bold text-gray-800 flex items-center">
+                <i class="fas fa-qrcode text-purple-600 mr-2"></i> Super QR Studio
+            </h1>
+            <p class="text-xs text-gray-500 mt-1">全功能移动适配版 V2.2</p>
+        </div>
+
+        <!-- Scrollable Settings -->
+        <div class="flex-1 md:overflow-y-auto p-4 md:p-5 sidebar-scroll space-y-6 bg-white pb-24 md:pb-5">
+            
+            <!-- 1. Link -->
+            <div>
+                <label class="text-xs font-bold text-gray-500 uppercase mb-1 block"><i class="fas fa-link mr-1"></i> 目标链接</label>
+                <input type="text" id="urlInput" class="w-full p-3 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 outline-none" value="https://www.example.com/signup" placeholder="输入网址...">
+            </div>
+
+            <!-- 2. Dots & Color -->
+            <div class="bg-gray-50 p-4 rounded-xl border border-gray-100">
+                <label class="text-xs font-bold text-purple-700 uppercase mb-2 block">码点与颜色 (Dots)</label>
+                
+                <!-- Dot Styles Grid -->
+                <div class="grid grid-cols-3 gap-2 mb-3">
+                    <button onclick="setDotType('square')" class="dot-btn p-2 text-xs border rounded bg-white font-medium shadow-sm border-purple-300" data-type="square">方块</button>
+                    <button onclick="setDotType('dots')" class="dot-btn p-2 text-xs border rounded bg-gray-50" data-type="dots">圆点</button>
+                    <button onclick="setDotType('rounded')" class="dot-btn p-2 text-xs border rounded bg-gray-50" data-type="rounded">圆角</button>
+                    <button onclick="setDotType('classy')" class="dot-btn p-2 text-xs border rounded bg-gray-50" data-type="classy">优雅</button>
+                    <button onclick="setDotType('classy-rounded')" class="dot-btn p-2 text-xs border rounded bg-gray-50" data-type="classy-rounded">优雅圆</button>
+                    <button onclick="setDotType('extra-rounded')" class="dot-btn p-2 text-xs border rounded bg-gray-50" data-type="extra-rounded">超圆润</button>
+                </div>
+
+                <!-- Colors -->
+                <div class="space-y-2">
+                    <select id="colorType" onchange="updateQR()" class="w-full p-2 text-xs border border-gray-300 rounded bg-white">
+                        <option value="single">单色 (Single)</option>
+                        <option value="gradient">线性渐变 (Linear)</option>
+                        <option value="radial">径向渐变 (Radial)</option>
+                    </select>
+                    <div class="flex space-x-2">
+                         <div class="flex-1">
+                            <span class="text-[10px] text-gray-400 block mb-1">主色</span>
+                            <input type="color" id="color1" value="#000000" class="w-full h-8 rounded cursor-pointer border shadow-sm" oninput="updateQR()">
+                        </div>
+                        <div class="flex-1" id="color2Container" style="display:none;">
+                            <span class="text-[10px] text-gray-400 block mb-1">渐变色</span>
+                            <input type="color" id="color2" value="#4c1d95" class="w-full h-8 rounded cursor-pointer border shadow-sm" oninput="updateQR()">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 3. Corners (Eyes) -->
+            <div class="bg-white p-2 md:p-0 rounded-xl">
+                <label class="text-xs font-bold text-gray-500 uppercase mb-2 block"><i class="far fa-eye mr-1"></i> 码眼样式 (Corners)</label>
+                <div class="grid grid-cols-2 gap-2 mb-2">
+                    <div>
+                        <span class="text-[10px] text-gray-400 block mb-1">外框形状</span>
+                        <select id="cornerSquareType" onchange="updateQR()" class="w-full p-2 text-xs border border-gray-300 rounded bg-gray-50">
+                            <option value="square">方型</option>
+                            <option value="dot">圆型</option>
+                            <option value="extra-rounded">圆角</option>
+                        </select>
+                    </div>
+                    <div>
+                        <span class="text-[10px] text-gray-400 block mb-1">内点形状</span>
+                        <select id="cornerDotType" onchange="updateQR()" class="w-full p-2 text-xs border border-gray-300 rounded bg-gray-50">
+                            <option value="square">方型</option>
+                            <option value="dot">圆型</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="flex items-center space-x-2">
+                    <span class="text-xs text-gray-500">码眼颜色</span>
+                    <input type="color" id="cornerColor" value="#000000" class="w-8 h-8 rounded cursor-pointer border shadow-sm" oninput="updateQR()">
+                </div>
+            </div>
+
+            <!-- 4. Images -->
+            <div class="bg-gray-50 p-4 rounded-xl border border-gray-100">
+                <label class="text-xs font-bold text-purple-700 uppercase mb-2 block">图片集成 (Logo & BG)</label>
+                
+                <!-- Logo -->
+                <div class="mb-3">
+                    <div class="flex items-center space-x-2 mb-1">
+                        <label class="flex-1 bg-white border border-gray-300 rounded py-2 px-3 text-xs cursor-pointer text-center text-gray-600 shadow-sm active:bg-gray-100">
+                            <i class="fas fa-user-circle mr-1"></i> <span id="logoFileName">上传 Logo</span>
+                            <input type="file" class="hidden" id="logoInput" accept="image/*" onchange="handleLogo(this)">
+                        </label>
+                        <button onclick="clearLogo()" class="text-gray-400 p-2"><i class="fas fa-times"></i></button>
+                    </div>
+                    <div class="flex items-center text-[10px] text-gray-500 space-x-2">
+                        <span>大小</span>
+                        <input type="range" id="logoSize" min="0.1" max="0.4" step="0.05" value="0.3" oninput="updateQR()" class="flex-1">
+                    </div>
+                </div>
+                
+                <!-- BG -->
+                <div class="border-t border-gray-200 my-2 pt-2">
+                    <div class="flex items-center space-x-2 mb-2">
+                        <label class="flex-1 bg-white border border-gray-300 rounded py-2 px-3 text-xs cursor-pointer text-center text-gray-600 shadow-sm active:bg-gray-100">
+                            <i class="fas fa-image mr-1"></i> <span id="bgFileName">上传背景图</span>
+                            <input type="file" class="hidden" id="bgInput" accept="image/*" onchange="handleBg(this)">
+                        </label>
+                        <button onclick="clearBg()" class="text-gray-400 p-2"><i class="fas fa-times"></i></button>
+                    </div>
+                    
+                    <div id="bgControls" class="hidden space-y-2 bg-white p-2 rounded border border-gray-200">
+                        <div class="flex items-center text-[10px] text-gray-500"><span class="w-10">透明度</span><input type="range" id="bgOpacity" min="0.1" max="1.0" step="0.1" value="1.0" oninput="updateQR()" class="flex-1"></div>
+                        <div class="flex items-center text-[10px] text-gray-500"><span class="w-10">宽 %</span><input type="range" id="bgWidthScale" min="0.1" max="2.0" step="0.1" value="1.0" oninput="drawFramePreview()" class="flex-1"></div>
+                        <div class="flex items-center text-[10px] text-gray-500"><span class="w-10">高 %</span><input type="range" id="bgHeightScale" min="0.1" max="2.0" step="0.1" value="1.0" oninput="drawFramePreview()" class="flex-1"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 5. Advanced Border & Frame -->
+            <div class="bg-blue-50 p-4 rounded-xl border border-blue-100">
+                <label class="text-xs font-bold text-blue-800 uppercase mb-2 block">边框与标签</label>
+                
+                <!-- Border Style -->
+                <select id="customBorderStyle" onchange="drawFramePreview()" class="w-full p-2 text-xs border border-blue-200 rounded mb-3 bg-white">
+                    <option value="solid">实线 (Solid)</option>
+                    <option value="dashed">虚线 (Dashed)</option>
+                    <option value="dotted">圆点链 (Dotted)</option>
+                    <option value="double">双线 (Double)</option>
+                    <option value="gradient">流光渐变 (Gradient)</option>
+                    <option value="neon">霓虹发光 (Neon)</option>
+                </select>
+                
+                <!-- Color & Width -->
+                <div class="flex items-center space-x-2 mb-2">
+                     <span class="text-[10px] text-gray-500 w-8">颜色</span>
+                     <input type="color" id="customBorderColor" value="#000000" class="w-8 h-8 rounded cursor-pointer border-2 border-white shadow-sm" oninput="drawFramePreview()">
+                     <span class="text-[10px] text-gray-500 w-8 ml-1">粗细</span>
+                     <input type="range" id="customBorderWidth" min="0" max="30" step="1" value="0" oninput="drawFramePreview()" class="flex-1">
+                </div>
+                
+                <!-- Radius -->
+                <div class="flex items-center space-x-2 mb-3">
+                     <span class="text-[10px] text-gray-500 w-8">圆角</span>
+                     <input type="range" id="customBorderRadius" min="0" max="50" step="1" value="0" oninput="drawFramePreview()" class="flex-1">
+                </div>
+
+                <!-- Text Frame -->
+                <div class="mt-2 pt-2 border-t border-blue-200">
+                    <div class="flex space-x-2 mb-2">
+                        <select id="frameStyle" onchange="drawFramePreview()" class="flex-1 p-2 text-xs border border-blue-200 rounded bg-white">
+                            <option value="none">无标签</option>
+                            <option value="scanme_bottom">底部条</option>
+                            <option value="scanme_pill">胶囊条</option>
+                        </select>
+                    </div>
+                    <input type="text" id="frameText" value="SCAN ME" class="w-full p-2 text-xs border border-blue-200 rounded" oninput="drawFramePreview()" placeholder="标签文字 (例如: 扫码报名)">
+                </div>
+            </div>
+
+        </div>
+        
+        <!-- Desktop Footer Button (Hidden on Mobile) -->
+        <div class="p-5 border-t border-gray-200 bg-gray-50 hidden md:block">
+             <button onclick="downloadFinal()" class="w-full bg-gradient-to-r from-purple-600 to-pink-600 hover:opacity-90 text-white font-bold py-3 rounded-lg shadow-md flex items-center justify-center">
+                <i class="fas fa-download mr-2"></i> 下载 PNG 图片
+            </button>
+        </div>
+    </div>
+
+    <script>
+        let qrCode, uploadedLogo, uploadedBg;
+        
+        window.onload = () => { initQR(); }
+
+        function initQR() {
+            qrCode = new QRCodeStyling({
+                width: 300, height: 300, type: "canvas", data: document.getElementById('urlInput').value,
+                dotsOptions: { color: "#000000", type: "square" },
+                backgroundOptions: { color: "#ffffff00" },
+                imageOptions: { crossOrigin: "anonymous", margin: 10 }
+            });
+            qrCode.append(document.getElementById("qr-code-raw"));
+            updateQR();
+        }
+
+        async function updateQR() {
+            const url = document.getElementById('urlInput').value;
+            
+            // 1. Dots Type
+            const currentDotType = document.querySelector('.dot-btn.bg-white')?.getAttribute('data-type') || 'square';
+            
+            // 2. Color Logic
+            const colorType = document.getElementById('colorType').value;
+            const color1 = document.getElementById('color1').value;
+            const color2 = document.getElementById('color2').value;
+            
+            // Toggle Color 2 visibility
+            document.getElementById('color2Container').style.display = (colorType !== 'single') ? 'block' : 'none';
+
+            let dotsColorObj = { color: color1 };
+            if (colorType !== 'single') {
+                dotsColorObj = {
+                    gradient: {
+                        type: colorType === 'radial' ? 'radial' : 'linear',
+                        rotation: 0,
+                        colorStops: [{ offset: 0, color: color1 }, { offset: 1, color: color2 }]
+                    }
+                };
+            }
+
+            // 3. Corners
+            const cornerSquareType = document.getElementById('cornerSquareType').value;
+            const cornerDotType = document.getElementById('cornerDotType').value;
+            const cornerColor = document.getElementById('cornerColor').value;
+            
+            // 4. Logo
+            const logoSize = parseFloat(document.getElementById('logoSize').value);
+            
+            // 5. BG Logic (Opacity for library update, though we mostly handle BG in drawFrame)
+            // We set bg in library to transparent so we can composite manually
+            
+            qrCode.update({
+                data: url, 
+                image: uploadedLogo,
+                dotsOptions: { type: currentDotType, ...dotsColorObj },
+                cornersSquareOptions: { type: cornerSquareType, color: cornerColor },
+                cornersDotOptions: { type: cornerDotType, color: cornerColor },
+                backgroundOptions: { color: "#ffffff00" },
+                imageOptions: { imageSize: logoSize, margin: 5 }
+            });
+            
+            setTimeout(drawFramePreview, 100);
+        }
+
+        function setDotType(type) {
+            document.querySelectorAll('.dot-btn').forEach(btn => {
+                if (btn.getAttribute('data-type') === type) {
+                    btn.classList.remove('bg-gray-50'); btn.classList.add('bg-white', 'font-medium', 'shadow-sm', 'border-purple-300');
+                } else {
+                    btn.classList.add('bg-gray-50'); btn.classList.remove('bg-white', 'font-medium', 'shadow-sm', 'border-purple-300');
+                }
+            });
+            updateQR();
+        }
+
+        function handleLogo(input) {
+            if (input.files && input.files[0]) {
+                const r = new FileReader();
+                r.onload = (e) => { uploadedLogo = e.target.result; document.getElementById('logoFileName').innerText = "Logo OK"; updateQR(); }
+                r.readAsDataURL(input.files[0]);
+            }
+        }
+        function clearLogo() { uploadedLogo = null; document.getElementById('logoInput').value=""; document.getElementById('logoFileName').innerText="上传 Logo"; updateQR(); }
+
+        function handleBg(input) {
+            if (input.files && input.files[0]) {
+                const r = new FileReader();
+                r.onload = (e) => {
+                    const img = new Image();
+                    img.onload = () => { uploadedBg = img; document.getElementById('bgControls').classList.remove('hidden'); document.getElementById('bgFileName').innerText = "背景 OK"; updateQR(); };
+                    img.src = e.target.result;
+                }
+                r.readAsDataURL(input.files[0]);
+            }
+        }
+        function clearBg() { uploadedBg = null; document.getElementById('bgInput').value=""; document.getElementById('bgFileName').innerText="上传背景图"; document.getElementById('bgControls').classList.add('hidden'); updateQR(); }
+
+        // --- The Advanced Composition Logic (Restored from V2.1) ---
+        function drawFramePreview() {
+            const rawCanvas = document.querySelector('#qr-code-raw canvas');
+            if (!rawCanvas) return;
+            const finalCanvas = document.getElementById('finalCanvas');
+            const ctx = finalCanvas.getContext('2d');
+            
+            const frameStyle = document.getElementById('frameStyle').value;
+            const frameText = document.getElementById('frameText').value;
+            const borderStyle = document.getElementById('customBorderStyle').value;
+            const borderWidth = parseInt(document.getElementById('customBorderWidth').value);
+            const borderColor = document.getElementById('customBorderColor').value;
+            const borderRadius = parseInt(document.getElementById('customBorderRadius').value);
+            
+            const bgOpacity = parseFloat(document.getElementById('bgOpacity').value);
+            const bgScaleX = parseFloat(document.getElementById('bgWidthScale').value);
+            const bgScaleY = parseFloat(document.getElementById('bgHeightScale').value);
+
+            const qrSize = 300; let padding = 20;
+            let baseW = qrSize + padding*2, baseH = qrSize + padding*2;
+            
+            if (frameStyle === 'scanme_bottom') baseH += 40;
+            if (frameStyle === 'scanme_pill') baseH += 60;
+
+            const margin = borderWidth + (borderStyle === 'neon' ? 20 : 0);
+            const totalW = baseW + margin*2, totalH = baseH + margin*2;
+            const offX = margin, offY = margin;
+
+            finalCanvas.width = totalW; finalCanvas.height = totalH;
+            ctx.clearRect(0,0,totalW,totalH);
+            
+            // 1. Clip & BG
+            ctx.save();
+            ctx.beginPath();
+            if (ctx.roundRect) ctx.roundRect(offX, offY, baseW, baseH, borderRadius);
+            else ctx.rect(offX, offY, baseW, baseH);
+            ctx.clip();
+            
+            // White Base
+            ctx.fillStyle='#ffffff'; ctx.fillRect(0,0,totalW,totalH);
+            
+            // Custom BG
+            if (uploadedBg) {
+                ctx.globalAlpha = bgOpacity;
+                const baseScale = Math.max(baseW/uploadedBg.width, baseH/uploadedBg.height);
+                const dW = uploadedBg.width*baseScale*bgScaleX, dH = uploadedBg.height*baseScale*bgScaleY;
+                ctx.drawImage(uploadedBg, offX+(baseW-dW)/2, offY+(baseH-dH)/2, dW, dH);
+                ctx.globalAlpha = 1.0;
+            }
+            ctx.restore();
+
+            // 2. QR Code
+            ctx.drawImage(rawCanvas, offX+padding, offY+padding, qrSize, qrSize);
+
+            // 3. Border
+            if (borderWidth > 0) {
+                ctx.save();
+                ctx.beginPath(); 
+                if (ctx.roundRect) ctx.roundRect(offX, offY, baseW, baseH, borderRadius);
+                else ctx.rect(offX, offY, baseW, baseH);
+                
+                ctx.lineWidth = borderWidth; ctx.strokeStyle = borderColor; ctx.lineCap='round';
+                
+                if (borderStyle === 'dashed') { ctx.setLineDash([borderWidth*2, borderWidth]); ctx.stroke(); }
+                else if (borderStyle === 'dotted') { ctx.setLineDash([1, borderWidth*1.5]); ctx.stroke(); }
+                else if (borderStyle === 'double') { 
+                     ctx.stroke(); ctx.beginPath(); 
+                     const inset = borderWidth*0.8;
+                     if (ctx.roundRect) ctx.roundRect(offX+inset, offY+inset, baseW-inset*2, baseH-inset*2, Math.max(0, borderRadius-inset));
+                     ctx.lineWidth=borderWidth/3; ctx.stroke();
+                }
+                else if (borderStyle === 'neon') { 
+                    ctx.shadowColor=borderColor; ctx.shadowBlur=20; ctx.strokeStyle='white'; ctx.lineWidth=borderWidth/2; ctx.stroke();
+                    ctx.shadowBlur=10; ctx.strokeStyle=borderColor; ctx.lineWidth=borderWidth; ctx.globalCompositeOperation='source-over'; ctx.stroke();
+                }
+                else if (borderStyle === 'gradient') {
+                    const g = ctx.createLinearGradient(offX, offY, offX+baseW, offY+baseH);
+                    g.addColorStop(0, borderColor); g.addColorStop(1, "#8b5cf6");
+                    ctx.strokeStyle = g; ctx.stroke();
+                }
+                else { ctx.stroke(); }
+                ctx.restore();
+            }
+
+            // 4. Text Frame
+            if (frameStyle !== 'none') {
+                ctx.fillStyle = borderColor; ctx.textAlign='center'; ctx.textBaseline='middle';
+                const txt = (frameText || "SCAN ME").toUpperCase();
+                
+                if (frameStyle === 'scanme_bottom') {
+                    ctx.fillRect(offX, offY+baseH-50, baseW, 50);
+                    ctx.fillStyle='white'; ctx.font='bold 24px Arial'; ctx.fillText(txt, offX+baseW/2, offY+baseH-25);
+                } else if (frameStyle === 'scanme_pill') {
+                    ctx.beginPath(); 
+                    if(ctx.roundRect) ctx.roundRect(offX+40, offY+baseH-60, baseW-80, 45, 25);
+                    else ctx.rect(offX+40, offY+baseH-60, baseW-80, 45);
+                    ctx.fill();
+                    ctx.fillStyle='white'; ctx.font='bold 22px Arial'; ctx.fillText(txt, offX+baseW/2, offY+baseH-37);
+                }
+            }
+        }
+
+        function downloadFinal() {
+            const link = document.createElement('a');
+            link.download = 'super-qr-full.png';
+            link.href = document.getElementById('finalCanvas').toDataURL("image/png");
+            link.click();
+        }
+        
+        document.getElementById('urlInput').addEventListener('input', () => { clearTimeout(window.t); window.t=setTimeout(updateQR,500); });
+    </script>
+</body>
+</html>
